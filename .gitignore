@@ -1,0 +1,7 @@
+# 编译产物（可通过 build.ps1 随时重新编译）
+*.exe
+*.pdb
+
+# 本机运行配置与功耗日志
+settings.json
+logs/
