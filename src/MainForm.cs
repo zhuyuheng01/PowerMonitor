@@ -1,8 +1,6 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Globalization;
-using System.IO;
 using System.Text;
 using System.Windows.Forms;
 
@@ -27,15 +25,9 @@ namespace PowerMonitor
         private MiniForm _miniForm;
         private NotifyIcon _trayIcon;
 
-        // CSV recorder
-        private StreamWriter _csvWriter;
-        private string _csvPath;
-        private bool _isRecording;
-
         // Header controls
         private Label _lblHardware;
         private Button _btnMini;
-        private Button _btnRecord;
         private Button _btnReset;
         private Button _btnSettings;
 
@@ -205,9 +197,6 @@ namespace PowerMonitor
             _btnMini = MakeToolbarButton("悬浮小窗", BtnBg);
             _btnMini.Click += (s, e) => SwitchToMiniMode();
 
-            _btnRecord = MakeToolbarButton("开始记录 CSV", BtnBg);
-            _btnRecord.Click += (s, e) => ToggleCsvRecording();
-
             _btnReset = MakeToolbarButton("重置统计", BtnBg);
             _btnReset.Click += (s, e) =>
             {
@@ -219,7 +208,6 @@ namespace PowerMonitor
             _btnSettings.Click += (s, e) => OpenSettings();
 
             btnFlow.Controls.Add(_btnMini);
-            btnFlow.Controls.Add(_btnRecord);
             btnFlow.Controls.Add(_btnReset);
             btnFlow.Controls.Add(_btnSettings);
 
@@ -853,11 +841,6 @@ namespace PowerMonitor
                 _miniForm.UpdateSnapshot(snap);
             }
 
-            if (_isRecording && _csvWriter != null)
-            {
-                WriteCsvRow(snap);
-            }
-
             if (_trayIcon != null)
             {
                 string tip = string.Format("整机:{0:F1}W | CPU:{1:F1}W | GPU:{2:F1}W",
@@ -964,13 +947,12 @@ namespace PowerMonitor
             _procTable.SetProcesses(snap.TopProcesses);
 
             // Footer
-            string recStatus = _isRecording ? ("● 正在记录 CSV: " + Path.GetFileName(_csvPath)) : "未记录日志";
             string tariffFooter = _settings.UsePeakValleyPricing
                 ? string.Format("当前{0} ({1:00}:00-{2:00}:00峰) ¥{3:F3}/度, 24h均价 ¥{4:F3}/度",
                     snap.CurrentPeriodName, _settings.PeakStartHour, _settings.PeakEndHour, snap.CurrentRateYuanPerKwh, snap.WeightedDailyRateYuanPerKwh)
                 : string.Format("单一电价 ¥{0:F3}/度", snap.CurrentRateYuanPerKwh);
-            _lblSystemFooter.Text = string.Format("{0}   |   采样: {1}ms   |   {2}",
-                tariffFooter, _settings.SampleIntervalMs, recStatus);
+            _lblSystemFooter.Text = string.Format("{0}   |   采样: {1}ms",
+                tariffFooter, _settings.SampleIntervalMs);
         }
 
         private void SwitchToMiniMode()
@@ -994,66 +976,6 @@ namespace PowerMonitor
             Show();
             WindowState = FormWindowState.Normal;
             Activate();
-        }
-
-        private void ToggleCsvRecording()
-        {
-            if (!_isRecording)
-            {
-                try
-                {
-                    string logDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
-                    Directory.CreateDirectory(logDir);
-                    _csvPath = Path.Combine(logDir, "power_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".csv");
-                    _csvWriter = new StreamWriter(_csvPath, false, new UTF8Encoding(true));
-                    _csvWriter.WriteLine("Timestamp,TariffPeriod,Rate_YuanPerKwh,EstimatedWall_W,MeasuredCore_W,CpuPackage_W,CpuCores_W,CpuUncore_W,CpuUtil_Pct,GpuPower_W,GpuTemp_C,GpuUtil_Pct,SessionWall_Wh,SessionCost_Yuan");
-                    _csvWriter.Flush();
-                    _isRecording = true;
-                    _btnRecord.Text = "⏹ 停止记录";
-                    _btnRecord.BackColor = Color.FromArgb(185, 28, 28);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show("无法创建 CSV 文件: " + ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
-            }
-            else
-            {
-                StopCsvRecording();
-                MessageBox.Show("功耗日志已保存至:\n" + _csvPath, "记录完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-        }
-
-        private void WriteCsvRow(PowerSnapshot s)
-        {
-            try
-            {
-                double gTemp = s.Gpus.Count > 0 ? s.Gpus[0].TemperatureC : 0;
-                double gUtil = s.Gpus.Count > 0 ? s.Gpus[0].UtilizationPercent : 0;
-                _csvWriter.WriteLine(string.Format(CultureInfo.InvariantCulture,
-                    "{0:yyyy-MM-dd HH:mm:ss},{1},{2:F3},{3:F2},{4:F2},{5:F2},{6:F2},{7:F2},{8:F1},{9:F2},{10:F0},{11:F0},{12:F4},{13:F5}",
-                    s.Timestamp, _settings.GetPeriodCode(s.Timestamp), s.CurrentRateYuanPerKwh,
-                    s.EstimatedWallWatts, s.MeasuredCoreWatts,
-                    s.Cpu.PackageWatts, s.Cpu.CoresWatts, s.Cpu.UncoreWatts, s.Cpu.UtilizationPercent,
-                    s.TotalGpuWatts, gTemp, gUtil, s.SessionWallWh, s.SessionCostYuan));
-                _csvWriter.Flush();
-            }
-            catch { }
-        }
-
-        private void StopCsvRecording()
-        {
-            _isRecording = false;
-            if (_csvWriter != null)
-            {
-                try { _csvWriter.Flush(); _csvWriter.Dispose(); } catch { }
-                _csvWriter = null;
-            }
-            if (_btnRecord != null && !_btnRecord.IsDisposed)
-            {
-                _btnRecord.Text = "开始记录 CSV";
-                _btnRecord.BackColor = BtnBg;
-            }
         }
 
         private void OpenSettings()
@@ -1080,7 +1002,6 @@ namespace PowerMonitor
 
         private void OnFormClosing(object sender, FormClosingEventArgs e)
         {
-            StopCsvRecording();
             _timer.Stop();
             _timer.Dispose();
             _sampler.Dispose();

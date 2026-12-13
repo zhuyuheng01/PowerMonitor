@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using System.IO;
 using System.Text;
 using System.Threading;
 
@@ -18,7 +17,6 @@ namespace PowerMonitor
             bool json = false;
             int intervalMs = 1000;
             int maxCount = 0;
-            string csvPath = null;
 
             for (int i = 0; i < args.Length; i++)
             {
@@ -46,10 +44,6 @@ namespace PowerMonitor
                     int v;
                     if (int.TryParse(args[++i], out v) && v > 0) maxCount = v;
                 }
-                else if ((a == "--csv" || a == "-o") && i + 1 < args.Length)
-                {
-                    csvPath = args[++i];
-                }
             }
 
             if (once) maxCount = 1;
@@ -63,70 +57,41 @@ namespace PowerMonitor
             var settings = AppSettings.Load();
             using (var sampler = new PowerSampler(settings))
             {
-                StreamWriter csvWriter = null;
-                try
+                // Prime RAPL & CPU rate counters
+                sampler.Sample(true);
+                Thread.Sleep(Math.Min(intervalMs, 1000));
+
+                int count = 0;
+                while (!_stopRequested)
                 {
-                    if (!string.IsNullOrEmpty(csvPath))
+                    var snap = sampler.Sample(true);
+                    count++;
+
+                    if (json)
                     {
-                        string dir = Path.GetDirectoryName(Path.GetFullPath(csvPath));
-                        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                        csvWriter = new StreamWriter(csvPath, false, new UTF8Encoding(true));
-                        csvWriter.WriteLine("Timestamp,TariffPeriod,Rate_YuanPerKwh,EstimatedWall_W,MeasuredCore_W,CpuPackage_W,CpuCores_W,CpuUncore_W,CpuUtil_Pct,GpuPower_W,GpuTemp_C,GpuUtil_Pct,SessionWall_Wh,SessionCost_Yuan");
+                        Console.WriteLine(FormatJson(snap, settings));
+                    }
+                    else if (once || Console.IsOutputRedirected)
+                    {
+                        PrintCompactTable(snap, settings);
+                    }
+                    else
+                    {
+                        RenderDashboard(snap, settings);
                     }
 
-                    // Prime RAPL & CPU rate counters
-                    sampler.Sample(true);
-                    Thread.Sleep(Math.Min(intervalMs, 1000));
-
-                    int count = 0;
-                    while (!_stopRequested)
+                    if (maxCount > 0 && count >= maxCount)
                     {
-                        var snap = sampler.Sample(true);
-                        count++;
-
-                        if (csvWriter != null)
-                        {
-                            double gTemp = snap.Gpus.Count > 0 ? snap.Gpus[0].TemperatureC : 0;
-                            double gUtil = snap.Gpus.Count > 0 ? snap.Gpus[0].UtilizationPercent : 0;
-                            csvWriter.WriteLine(string.Format(CultureInfo.InvariantCulture,
-                                "{0:yyyy-MM-dd HH:mm:ss},{1},{2:F3},{3:F2},{4:F2},{5:F2},{6:F2},{7:F2},{8:F1},{9:F2},{10:F0},{11:F0},{12:F4},{13:F5}",
-                                snap.Timestamp, settings.GetPeriodCode(snap.Timestamp), snap.CurrentRateYuanPerKwh,
-                                snap.EstimatedWallWatts, snap.MeasuredCoreWatts,
-                                snap.Cpu.PackageWatts, snap.Cpu.CoresWatts, snap.Cpu.UncoreWatts, snap.Cpu.UtilizationPercent,
-                                snap.TotalGpuWatts, gTemp, gUtil, snap.SessionWallWh, snap.SessionCostYuan));
-                            csvWriter.Flush();
-                        }
-
-                        if (json)
-                        {
-                            Console.WriteLine(FormatJson(snap, settings));
-                        }
-                        else if (once || Console.IsOutputRedirected)
-                        {
-                            PrintCompactTable(snap, settings);
-                        }
-                        else
-                        {
-                            RenderDashboard(snap, settings, csvPath);
-                        }
-
-                        if (maxCount > 0 && count >= maxCount)
-                        {
-                            break;
-                        }
-
-                        int slept = 0;
-                        while (slept < intervalMs && !_stopRequested)
-                        {
-                            int step = Math.Min(100, intervalMs - slept);
-                            Thread.Sleep(step);
-                            slept += step;
-                        }
+                        break;
                     }
-                }
-                finally
-                {
-                    if (csvWriter != null) { try { csvWriter.Dispose(); } catch { } }
+
+                    int slept = 0;
+                    while (slept < intervalMs && !_stopRequested)
+                    {
+                        int step = Math.Min(100, intervalMs - slept);
+                        Thread.Sleep(step);
+                        slept += step;
+                    }
                 }
             }
 
@@ -142,11 +107,10 @@ namespace PowerMonitor
             Console.WriteLine("  --json, -j            以 JSON 格式输出（便于脚本解析）");
             Console.WriteLine("  --interval, -i <ms>   采样间隔毫秒数，默认 1000（250-60000）");
             Console.WriteLine("  --count, -n <num>     采样指定次数后退出");
-            Console.WriteLine("  --csv, -o <file>      同时记录功耗日志到 CSV 文件");
             Console.WriteLine("  --help, -h            显示帮助");
         }
 
-        private static void RenderDashboard(PowerSnapshot s, AppSettings cfg, string csvPath)
+        private static void RenderDashboard(PowerSnapshot s, AppSettings cfg)
         {
             try
             {
@@ -229,8 +193,8 @@ namespace PowerMonitor
 
             Console.WriteLine("======================================================================");
             Console.ForegroundColor = ConsoleColor.DarkGray;
-            Console.WriteLine("  内存: {0:F1}/{1:F1} GB  |  按 Ctrl+C 退出{2}",
-                s.RamUsedGb, s.RamTotalGb, string.IsNullOrEmpty(csvPath) ? "" : ("  |  CSV: " + csvPath));
+            Console.WriteLine("  内存: {0:F1}/{1:F1} GB  |  按 Ctrl+C 退出",
+                s.RamUsedGb, s.RamTotalGb);
             Console.ResetColor();
         }
 

@@ -21,8 +21,7 @@
   - 基于硬件能量计数器累计本次耗电量（Wh / kWh）、电费（¥），并按当前均载推算日均度数与月均电费。
 - **高功耗进程排行**：动态计算 CPU 占用最高的进程，并按比例估算各进程的 CPU 功耗归因。
 - **悬浮小窗模式**：一键切换为可拖动、置顶的精简 HUD 条，玩游戏或跑任务时随时盯功耗。
-- **CSV 功耗记录**：支持实时记录时间戳、CPU/GPU/整机功耗和累计耗电到 `logs/` 目录，方便 Excel 或脚本分析。
-- **命令行版本**：提供 `PowerMonitorCLI.exe`，支持终端实时仪表盘、单次采样、JSON 输出和 CSV 导出。
+- **命令行版本**：提供 `PowerMonitorCLI.exe`，支持终端实时仪表盘、单次采样和 JSON 输出。
 
 ## 使用方法
 
@@ -47,8 +46,8 @@
 # 以 JSON 格式输出（便于脚本/自动化采集）
 .\PowerMonitorCLI.exe --once --json
 
-# 每 500ms 采样一次，共采 20 次并保存 CSV
-.\PowerMonitorCLI.exe --interval 500 --count 20 --csv .\logs\bench.csv
+# 每 500ms 采样一次，共采 20 次
+.\PowerMonitorCLI.exe --interval 500 --count 20
 ```
 
 ### 3. 修改代码后重新编译
@@ -61,7 +60,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 ```text
 ├── PowerMonitor.exe          # 桌面 GUI 主程序（含悬浮小窗 & 托盘）
-├── PowerMonitorCLI.exe       # 命令行监控与 JSON/CSV 导出工具
+├── PowerMonitorCLI.exe       # 命令行监控与 JSON 输出工具
 ├── build.ps1                 # 一键编译脚本
 ├── README.md                 # 说明文档
 └── src/
@@ -69,7 +68,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
     ├── NvmlInterop.cs        # NVIDIA NVML 原生 P/Invoke 与 nvidia-smi 回退
     ├── PowerSampler.cs       # Windows RAPL/CPU/GPU/内存/电池/进程采样引擎
     ├── PowerChartControl.cs  # 自绘抗锯齿实时功耗曲线控件
-    ├── MainForm.cs           # 暗色现代主界面与 CSV 记录器
+    ├── MainForm.cs           # 暗色现代主界面
     ├── MiniForm.cs           # 置顶悬浮精简小窗
     ├── SettingsDialog.cs     # 功耗估算与电价参数设置窗口
     ├── ProgramGui.cs         # GUI 入口（支持 DPI 感知）
