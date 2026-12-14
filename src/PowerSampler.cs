@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using System.Management;
 using System.Runtime.InteropServices;
 
@@ -147,12 +146,6 @@ namespace PowerMonitor
         private double _maxWallW = 0;
         private double _sumWallW = 0;
         private long _sampleCount = 0;
-
-        // Process CPU delta tracking
-        private Dictionary<int, TimeSpan> _prevProcCpu = new Dictionary<int, TimeSpan>();
-        private DateTime _prevProcTime = DateTime.MinValue;
-        private List<ProcessPowerInfo> _cachedTopProcs = new List<ProcessPowerInfo>();
-        private DateTime _lastProcScanTime = DateTime.MinValue;
 
         private AppSettings _settings;
 
@@ -361,7 +354,7 @@ namespace PowerMonitor
             _sampleCount = 0;
         }
 
-        public PowerSnapshot Sample(bool includeProcesses = true)
+        public PowerSnapshot Sample()
         {
             DateTime now = DateTime.Now;
             double dt = _hasSampled ? (now - _lastSampleTime).TotalSeconds : 0.0;
@@ -488,17 +481,6 @@ namespace PowerMonitor
             snap.MinWallWatts = _sampleCount > 0 ? _minWallW : snap.EstimatedWallWatts;
             snap.MaxWallWatts = _sampleCount > 0 ? _maxWallW : snap.EstimatedWallWatts;
             snap.AvgWallWatts = _sampleCount > 0 ? (_sumWallW / _sampleCount) : snap.EstimatedWallWatts;
-
-            // 7. Top processes (scan at most every 1.8s to keep CPU overhead tiny)
-            if (includeProcesses)
-            {
-                if ((now - _lastProcScanTime).TotalSeconds >= 1.8 || _cachedTopProcs.Count == 0)
-                {
-                    _cachedTopProcs = SampleTopProcesses(now, snap.Cpu.CoresWatts > 0.1 ? snap.Cpu.CoresWatts : snap.Cpu.PackageWatts);
-                    _lastProcScanTime = now;
-                }
-                snap.TopProcesses = _cachedTopProcs;
-            }
 
             return snap;
         }
@@ -636,91 +618,6 @@ namespace PowerMonitor
             {
                 // Non-fatal
             }
-        }
-
-        private List<ProcessPowerInfo> SampleTopProcesses(DateTime now, double cpuDynamicWatts)
-        {
-            var curMap = new Dictionary<int, TimeSpan>();
-            var list = new List<ProcessPowerInfo>();
-            double elapsedMs = _prevProcTime == DateTime.MinValue ? 0 : (now - _prevProcTime).TotalMilliseconds;
-            int logicalCores = Math.Max(1, Environment.ProcessorCount);
-
-            Process[] procs;
-            try
-            {
-                procs = Process.GetProcesses();
-            }
-            catch
-            {
-                return _cachedTopProcs;
-            }
-
-            double totalCpuPct = 0;
-
-            foreach (var p in procs)
-            {
-                try
-                {
-                    int pid = p.Id;
-                    if (pid == 0 || pid == 4) continue; // Idle / System
-
-                    TimeSpan cpuTime = p.TotalProcessorTime;
-                    curMap[pid] = cpuTime;
-
-                    double cpuPct = 0;
-                    TimeSpan prevTime;
-                    if (elapsedMs > 100 && _prevProcCpu.TryGetValue(pid, out prevTime))
-                    {
-                        double deltaMs = (cpuTime - prevTime).TotalMilliseconds;
-                        if (deltaMs > 0)
-                        {
-                            cpuPct = Math.Min(100.0, (deltaMs / (elapsedMs * logicalCores)) * 100.0);
-                            totalCpuPct += cpuPct;
-                        }
-                    }
-
-                    double memMb = p.WorkingSet64 / (1024.0 * 1024.0);
-                    if (cpuPct >= 0.01 || memMb >= 20.0)
-                    {
-                        list.Add(new ProcessPowerInfo
-                        {
-                            Pid = pid,
-                            Name = p.ProcessName,
-                            CpuPercent = cpuPct,
-                            MemoryMb = memMb
-                        });
-                    }
-                }
-                catch
-                {
-                    // Access denied or exited process
-                }
-                finally
-                {
-                    try { p.Dispose(); } catch { }
-                }
-            }
-
-            _prevProcCpu = curMap;
-            _prevProcTime = now;
-
-            if (list.Count == 0)
-            {
-                return _cachedTopProcs;
-            }
-
-            // Attribute dynamic CPU wattage proportionally to active CPU share
-            double denom = Math.Max(totalCpuPct, 0.5);
-            foreach (var item in list)
-            {
-                item.EstimatedWatts = item.CpuPercent > 0 ? cpuDynamicWatts * (item.CpuPercent / denom) : 0;
-            }
-
-            return list
-                .OrderByDescending(x => x.CpuPercent)
-                .ThenByDescending(x => x.MemoryMb)
-                .Take(10)
-                .ToList();
         }
 
         public void Dispose()

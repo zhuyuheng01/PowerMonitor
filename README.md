@@ -19,7 +19,6 @@
 - **实时功耗曲线与耗电统计**
   - 支持 1 分钟 / 5 分钟 / 15 分钟时间窗口，鼠标悬停查看任意时刻精确瓦数。
   - 基于硬件能量计数器累计本次耗电量（Wh / kWh）、电费（¥），并按当前均载推算日均度数与月均电费。
-- **高功耗进程排行**：动态计算 CPU 占用最高的进程，并按比例估算各进程的 CPU 功耗归因。
 - **悬浮小窗模式**：一键切换为可拖动、置顶的精简 HUD 条，玩游戏或跑任务时随时盯功耗。
 - **命令行版本**：提供 `PowerMonitorCLI.exe`，支持终端实时仪表盘、单次采样和 JSON 输出。
 
@@ -66,7 +65,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 └── src/
     ├── Models.cs             # 数据模型与 settings.json 配置读写
     ├── NvmlInterop.cs        # NVIDIA NVML 原生 P/Invoke 与 nvidia-smi 回退
-    ├── PowerSampler.cs       # Windows RAPL/CPU/GPU/内存/电池/进程采样引擎
+    ├── PowerSampler.cs       # Windows RAPL/CPU/GPU/内存/电池采样引擎
     ├── PowerChartControl.cs  # 自绘抗锯齿实时功耗曲线控件
     ├── MainForm.cs           # 暗色现代主界面
     ├── MiniForm.cs           # 置顶悬浮精简小窗

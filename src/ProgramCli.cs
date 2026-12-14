@@ -58,13 +58,13 @@ namespace PowerMonitor
             using (var sampler = new PowerSampler(settings))
             {
                 // Prime RAPL & CPU rate counters
-                sampler.Sample(true);
+                sampler.Sample();
                 Thread.Sleep(Math.Min(intervalMs, 1000));
 
                 int count = 0;
                 while (!_stopRequested)
                 {
-                    var snap = sampler.Sample(true);
+                    var snap = sampler.Sample();
                     count++;
 
                     if (json)
@@ -178,19 +178,6 @@ namespace PowerMonitor
                 Console.WriteLine("  [GPU] 未检测到 NVIDIA 显卡");
             }
 
-            if (s.TopProcesses.Count > 0)
-            {
-                Console.WriteLine("----------------------------------------------------------------------");
-                Console.WriteLine("  [高负载进程 Top 5]");
-                int take = Math.Min(5, s.TopProcesses.Count);
-                for (int i = 0; i < take; i++)
-                {
-                    var p = s.TopProcesses[i];
-                    Console.WriteLine("    {0,-24}  CPU: {1,5:F1}%   估算功耗: ~{2,4:F1} W   内存: {3,6:F0} MB",
-                        Truncate(p.Name, 24), p.CpuPercent, p.EstimatedWatts, p.MemoryMb);
-                }
-            }
-
             Console.WriteLine("======================================================================");
             Console.ForegroundColor = ConsoleColor.DarkGray;
             Console.WriteLine("  内存: {0:F1}/{1:F1} GB  |  按 Ctrl+C 退出",
@@ -263,12 +250,6 @@ namespace PowerMonitor
             double frac = max > 0 ? Math.Max(0, Math.Min(1.0, val / max)) : 0;
             int filled = (int)Math.Round(frac * width);
             return "[" + new string('#', filled) + new string('-', width - filled) + "]";
-        }
-
-        private static string Truncate(string s, int maxLen)
-        {
-            if (string.IsNullOrEmpty(s) || s.Length <= maxLen) return s ?? "";
-            return s.Substring(0, maxLen - 1) + "~";
         }
     }
 }

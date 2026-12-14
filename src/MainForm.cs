@@ -50,8 +50,7 @@ namespace PowerMonitor
         private Label _lblGpuName, _lblGpuPower, _lblGpuStats, _lblGpuClocksMem, _lblGpuExtra;
         private MeterBar _barGpuPower;
 
-        // Process panel
-        private ProcessTableControl _procTable;
+        // Footer
         private Label _lblSystemFooter;
 
         private readonly bool _startMinimizedToMini;
@@ -87,7 +86,7 @@ namespace PowerMonitor
 
             Load += (s, e) =>
             {
-                _sampler.Sample(true); // prime hardware rate deltas
+                _sampler.Sample(); // prime hardware rate deltas
                 _timer.Start();
                 if (_startMinimizedToMini)
                 {
@@ -462,19 +461,17 @@ namespace PowerMonitor
             var grid = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 3,
+                ColumnCount = 2,
                 RowCount = 1,
                 Margin = Padding.Empty,
                 BackColor = BgRoot
             };
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 31));
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33));
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
             grid.Controls.Add(BuildCpuCard(), 0, 0);
             grid.Controls.Add(BuildGpuCard(), 1, 0);
-            grid.Controls.Add(BuildProcessCard(), 2, 0);
 
             return grid;
         }
@@ -601,7 +598,7 @@ namespace PowerMonitor
                 Dock = DockStyle.Fill,
                 BackColor = BgCard,
                 BorderColor = BorderCard,
-                Margin = UiScale.Pad(4, 0, 6, 0),
+                Margin = UiScale.Pad(6, 0, 0, 0),
                 Padding = UiScale.Pad(14, 12, 14, 10)
             };
 
@@ -709,49 +706,6 @@ namespace PowerMonitor
             return card;
         }
 
-        private Control BuildProcessCard()
-        {
-            var card = new BorderedPanel
-            {
-                Dock = DockStyle.Fill,
-                BackColor = BgCard,
-                BorderColor = BorderCard,
-                Margin = UiScale.Pad(4, 0, 0, 0),
-                Padding = UiScale.Pad(14, 12, 14, 10)
-            };
-
-            var layout = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                ColumnCount = 1,
-                RowCount = 2,
-                BackColor = BgCard
-            };
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-
-            var lblHeader = new Label
-            {
-                Text = "高负载进程排行 (CPU 功耗归因)",
-                Font = new Font("Microsoft YaHei UI", 9.6f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(248, 250, 252),
-                AutoSize = true,
-                Margin = UiScale.Pad(0, 0, 0, 8)
-            };
-
-            _procTable = new ProcessTableControl
-            {
-                Dock = DockStyle.Fill,
-                Margin = Padding.Empty
-            };
-
-            layout.Controls.Add(lblHeader, 0, 0);
-            layout.Controls.Add(_procTable, 0, 1);
-            card.Controls.Add(layout);
-            return card;
-        }
-
         private static Button MakeToolbarButton(string text, Color bg)
         {
             var btn = new Button
@@ -823,7 +777,7 @@ namespace PowerMonitor
             {
                 _timer.Interval = _settings.SampleIntervalMs;
             }
-            PowerSnapshot snap = _sampler.Sample(true);
+            PowerSnapshot snap = _sampler.Sample();
 
             _chart.AddSample(new ChartSample
             {
@@ -942,9 +896,6 @@ namespace PowerMonitor
                 _lblGpuStats.Text = "如果使用核显，功耗已包含在 CPU 封装中";
                 _lblGpuClocksMem.Text = "";
             }
-
-            // Custom dark process table
-            _procTable.SetProcesses(snap.TopProcesses);
 
             // Footer
             string tariffFooter = _settings.UsePeakValleyPricing

@@ -15,7 +15,6 @@ $commonSources = @(
 
 $guiSources = $commonSources + @(
     (Join-Path $root 'src\UiScale.cs'),
-    (Join-Path $root 'src\ProcessTableControl.cs'),
     (Join-Path $root 'src\PowerChartControl.cs'),
     (Join-Path $root 'src\SettingsDialog.cs'),
     (Join-Path $root 'src\MiniForm.cs'),

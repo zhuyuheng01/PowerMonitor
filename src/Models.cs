@@ -59,15 +59,6 @@ namespace PowerMonitor
         public double VoltageV { get; set; }
     }
 
-    public class ProcessPowerInfo
-    {
-        public int Pid { get; set; }
-        public string Name { get; set; }
-        public double CpuPercent { get; set; }
-        public double EstimatedWatts { get; set; }
-        public double MemoryMb { get; set; }
-    }
-
     public class PowerSnapshot
     {
         public DateTime Timestamp { get; set; }
@@ -76,7 +67,6 @@ namespace PowerMonitor
         public CpuTelemetry Cpu { get; set; }
         public List<GpuTelemetry> Gpus { get; set; }
         public BatteryTelemetry Battery { get; set; }
-        public List<ProcessPowerInfo> TopProcesses { get; set; }
 
         public double RamUsedGb { get; set; }
         public double RamTotalGb { get; set; }
@@ -115,7 +105,6 @@ namespace PowerMonitor
             Cpu = new CpuTelemetry();
             Gpus = new List<GpuTelemetry>();
             Battery = new BatteryTelemetry();
-            TopProcesses = new List<ProcessPowerInfo>();
         }
     }
 
